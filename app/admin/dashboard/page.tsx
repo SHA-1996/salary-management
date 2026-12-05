@@ -1,61 +1,114 @@
 import { Suspense } from "react";
+
+import {
+  Users,
+  CalendarCheck,
+  CalendarDays,
+  Wallet,
+} from "lucide-react";
+
 import { requireRole } from "../../../lib/auth";
-import LogoutButton from "../../../components/LogoutButton";
+import DashboardLayout from "../../../components/DashboardLayout";
+import DashboardCard from "../../../components/DashboardCard";
 
 async function AdminDashboardContent() {
+
   const user = await requireRole("admin");
 
   return (
-    <main className="min-h-screen bg-slate-100 p-8 text-gray-900">
+    <DashboardLayout
+      title="HR Admin Dashboard"
+      email={user.email}
+      role="admin"
+    >
 
-      <div className="flex justify-between items-center mb-8">
+      <div className="mb-6">
 
-        <h1 className="text-3xl font-bold text-blue-900">
-          HR Admin Dashboard
-        </h1>
-
-        <LogoutButton />
-
-      </div>
-
-      <div className="bg-white p-6 rounded-xl shadow mb-6">
-
-        <h2 className="text-xl font-semibold">
-          Welcome, HR Administrator
+        <h2 className="text-2xl font-bold text-blue-950">
+          Welcome, Administrator
         </h2>
 
-        <p className="text-gray-600 mt-2">
-          {user.email}
+        <p className="text-gray-500 mt-1">
+          Manage your employees and staff operations.
         </p>
 
       </div>
 
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-5">
 
-        <div className="bg-white p-6 rounded-xl shadow">
-          <h3 className="text-gray-500">Account Role</h3>
-          <p className="text-xl font-bold mt-2">
-            HR Admin
-          </p>
-        </div>
+        <DashboardCard
+          title="Total Employees"
+          value="—"
+          icon={Users}
+          color="blue"
+        />
 
-        <div className="bg-white p-6 rounded-xl shadow">
-          <h3 className="text-gray-500">Portal Access</h3>
-          <p className="text-xl font-bold mt-2">
-            Administration
-          </p>
-        </div>
+        <DashboardCard
+          title="Present Today"
+          value="—"
+          icon={CalendarCheck}
+          color="green"
+        />
 
-        <div className="bg-white p-6 rounded-xl shadow">
-          <h3 className="text-gray-500">Session Status</h3>
-          <p className="text-xl font-bold text-green-600 mt-2">
-            Authenticated
-          </p>
-        </div>
+        <DashboardCard
+          title="On Leave"
+          value="—"
+          icon={CalendarDays}
+          color="orange"
+        />
+
+        <DashboardCard
+          title="Monthly Payroll"
+          value="—"
+          icon={Wallet}
+          color="purple"
+        />
 
       </div>
 
-    </main>
+      <section className="bg-white rounded-xl border border-gray-200 p-6 mt-6">
+
+        <h3 className="text-lg font-bold text-blue-950 mb-5">
+          Recent Employee Attendance
+        </h3>
+
+        <div className="overflow-x-auto">
+
+          <table className="w-full text-sm text-left">
+
+            <thead className="bg-slate-100 text-gray-600">
+
+              <tr>
+                <th className="p-4">Employee</th>
+                <th className="p-4">Login Time</th>
+                <th className="p-4">Logout Time</th>
+                <th className="p-4">Status</th>
+              </tr>
+
+            </thead>
+
+            <tbody>
+
+              <tr>
+
+                <td
+                  colSpan={4}
+                  className="p-10 text-center text-gray-500"
+                >
+                  Attendance records will appear here.
+                </td>
+
+              </tr>
+
+            </tbody>
+
+          </table>
+
+        </div>
+
+      </section>
+
+    </DashboardLayout>
   );
 }
 
