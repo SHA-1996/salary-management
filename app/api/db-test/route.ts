@@ -1,9 +1,12 @@
 
 import { NextResponse } from "next/server";
 import pool from "../../../lib/mysql";
+import { checkAdminAccess } from "../../../lib/api-auth";
 
 export async function GET() {
   try {
+    const denied = await checkAdminAccess();
+    if (denied) return denied;
     const [tables] = await pool.query("SHOW TABLES");
 
     return NextResponse.json({
