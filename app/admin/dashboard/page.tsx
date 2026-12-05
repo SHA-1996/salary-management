@@ -2,18 +2,22 @@ import { Suspense } from "react";
 
 import {
   Users,
-  CalendarCheck,
-  CalendarDays,
+  UserCheck,
+  UserX,
   Wallet,
 } from "lucide-react";
 
 import { requireRole } from "../../../lib/auth";
+import { getDashboardStats } from "../../../lib/dashboard";
+
 import DashboardLayout from "../../../components/DashboardLayout";
 import DashboardCard from "../../../components/DashboardCard";
 
 async function AdminDashboardContent() {
 
   const user = await requireRole("admin");
+
+  const stats = await getDashboardStats();
 
   return (
     <DashboardLayout
@@ -34,37 +38,47 @@ async function AdminDashboardContent() {
 
       </div>
 
+      {/* Dashboard statistics */}
+
       <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-5">
 
         <DashboardCard
           title="Total Employees"
-          value="—"
+          value={String(stats.totalEmployees)}
           icon={Users}
           color="blue"
         />
 
         <DashboardCard
-          title="Present Today"
-          value="—"
-          icon={CalendarCheck}
+          title="Active Employees"
+          value={String(stats.activeEmployees)}
+          icon={UserCheck}
           color="green"
         />
 
         <DashboardCard
-          title="On Leave"
-          value="—"
-          icon={CalendarDays}
+          title="Inactive Employees"
+          value={String(stats.inactiveEmployees)}
+          icon={UserX}
           color="orange"
         />
 
         <DashboardCard
-          title="Monthly Payroll"
-          value="—"
+          title="Total Active Basic Salaries"
+          value={`Rs. ${stats.totalBasicSalary.toLocaleString(
+            "en-LK",
+            {
+              minimumFractionDigits: 2,
+              maximumFractionDigits: 2,
+            }
+          )}`}
           icon={Wallet}
           color="purple"
         />
 
       </div>
+
+      {/* Recent attendance section */}
 
       <section className="bg-white rounded-xl border border-gray-200 p-6 mt-6">
 
@@ -114,7 +128,13 @@ async function AdminDashboardContent() {
 
 export default function AdminDashboard() {
   return (
-    <Suspense fallback={<p className="p-8">Loading dashboard...</p>}>
+    <Suspense
+      fallback={
+        <p className="p-8">
+          Loading dashboard...
+        </p>
+      }
+    >
       <AdminDashboardContent />
     </Suspense>
   );

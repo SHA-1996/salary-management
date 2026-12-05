@@ -1,10 +1,7 @@
-import ComingSoonPage from "../../../components/ComingSoonPage";
+import EmployeeManagement from "../../../components/employees/EmployeeManagement";
 
 export default function Page() {
   return (
-    <ComingSoonPage
-      title="Employee Management"
-      role="admin"
-    />
+    <EmployeeManagement />
   );
 }
