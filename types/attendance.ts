@@ -1,3 +1,4 @@
+
 export interface AttendanceRecord {
   id: number;
   employee_id: number;
@@ -7,6 +8,7 @@ export interface AttendanceRecord {
   login_time: string;
   logout_time: string | null;
   total_break_minutes: number;
+  offline_minutes: number;
   worked_minutes: number;
   status: "On Time" | "Late";
 }

@@ -27,9 +27,11 @@ interface EmployeeDetailsRow extends RowDataPacket {
   employee_code: string;
 }
 
-type AttendanceDataRow = RowDataPacket & AttendanceRecord;
+type AttendanceDataRow =
+  RowDataPacket & AttendanceRecord;
 
-interface AdminAttendanceStatsRow extends RowDataPacket {
+interface AdminAttendanceStatsRow
+  extends RowDataPacket {
   active_employees: number;
   attended_today: number;
   currently_working: number;
@@ -49,7 +51,6 @@ export async function recordLogin(userId: number) {
 
     await connection.beginTransaction();
 
-
     // Identify active employee
 
     const [employees] =
@@ -65,15 +66,13 @@ export async function recordLogin(userId: number) {
       employees.length === 0 ||
       employees[0].status !== "Active"
     ) {
-
       throw new Error("Active employee not found");
-
     }
 
     const employeeId = employees[0].id;
 
 
-    // Check for an existing open attendance record
+    // Check for an existing open session
 
     const [openRecords] =
       await connection.execute<AttendanceRow[]>(
@@ -81,12 +80,10 @@ export async function recordLogin(userId: number) {
          FROM attendance
          WHERE employee_id = ?
          AND logout_time IS NULL
-         LIMIT 1`,
+         LIMIT 1
+         FOR UPDATE`,
         [employeeId]
       );
-
-
-    // Prevent duplicate attendance sessions
 
     if (openRecords.length > 0) {
 
@@ -97,7 +94,9 @@ export async function recordLogin(userId: number) {
     }
 
 
-    // Create attendance record using Sri Lanka time
+    // Create a new daily attendance record.
+    // If today's record already exists,
+    // calculate the offline duration before reopening.
 
     await connection.execute(
       `INSERT INTO attendance (
@@ -105,6 +104,7 @@ export async function recordLogin(userId: number) {
         work_date,
         login_time,
         total_break_minutes,
+        offline_minutes,
         worked_minutes,
         status
       )
@@ -115,14 +115,12 @@ export async function recordLogin(userId: number) {
         local_time,
         0,
         0,
+        0,
 
         CASE
-
           WHEN TIME(local_time) <= '08:00:00'
           THEN 'On Time'
-
           ELSE 'Late'
-
         END
 
       FROM (
@@ -134,7 +132,25 @@ export async function recordLogin(userId: number) {
 
       ON DUPLICATE KEY UPDATE
 
+        offline_minutes = offline_minutes +
+
+          COALESCE(
+            GREATEST(
+              0,
+              TIMESTAMPDIFF(
+                MINUTE,
+                logout_time,
+                DATE_ADD(
+                  UTC_TIMESTAMP(),
+                  INTERVAL 330 MINUTE
+                )
+              )
+            ),
+            0
+          ),
+
         logout_time = NULL,
+
         worked_minutes = 0`,
 
       [employeeId]
@@ -184,15 +200,13 @@ export async function recordLogout(userId: number) {
       );
 
     if (employees.length === 0) {
-
       throw new Error("Employee record not found");
-
     }
 
     const employeeId = employees[0].id;
 
 
-    // Find active attendance records
+    // Find open attendance records
 
     const [attendance] =
       await connection.execute<AttendanceRow[]>(
@@ -205,7 +219,7 @@ export async function recordLogout(userId: number) {
       );
 
 
-    // No open attendance to close
+    // Prevent errors during repeated logout
 
     if (attendance.length === 0) {
 
@@ -215,8 +229,6 @@ export async function recordLogout(userId: number) {
 
     }
 
-
-    // Complete active attendance records
 
     for (const record of attendance) {
 
@@ -239,7 +251,7 @@ export async function recordLogout(userId: number) {
       );
 
 
-      // Automatically close any unfinished breaks
+      // Automatically close unfinished breaks
 
       await connection.execute(
         `UPDATE breaks b
@@ -292,7 +304,7 @@ export async function recordLogout(userId: number) {
       );
 
 
-      // Calculate final worked minutes
+      // Calculate final net working minutes
 
       await connection.execute(
         `UPDATE attendance
@@ -309,6 +321,11 @@ export async function recordLogout(userId: number) {
 
            - COALESCE(
              total_break_minutes,
+             0
+           )
+
+           - COALESCE(
+             offline_minutes,
              0
            )
 
@@ -341,6 +358,169 @@ export async function recordLogout(userId: number) {
 
 
 // =============================================
+// SHARED ATTENDANCE SELECT QUERY
+// =============================================
+
+const attendanceSelect = `
+
+  SELECT
+
+    a.id,
+    a.employee_id,
+    e.employee_code,
+    e.full_name,
+
+    DATE_FORMAT(
+      a.work_date,
+      '%Y-%m-%d'
+    ) AS work_date,
+
+    DATE_FORMAT(
+      a.login_time,
+      '%Y-%m-%d %H:%i:%s'
+    ) AS login_time,
+
+    DATE_FORMAT(
+      a.logout_time,
+      '%Y-%m-%d %H:%i:%s'
+    ) AS logout_time,
+
+
+    -- Completed and ongoing break duration
+
+    COALESCE(
+      a.total_break_minutes,
+      0
+    )
+
+    +
+
+    CASE
+
+      WHEN a.logout_time IS NULL THEN
+
+        COALESCE(
+
+          (
+            SELECT SUM(
+
+              GREATEST(
+                0,
+                TIMESTAMPDIFF(
+                  MINUTE,
+                  b.start_time,
+                  DATE_ADD(
+                    UTC_TIMESTAMP(),
+                    INTERVAL 330 MINUTE
+                  )
+                )
+              )
+
+            )
+
+            FROM breaks b
+
+            WHERE b.attendance_id = a.id
+            AND b.end_time IS NULL
+          ),
+
+          0
+
+        )
+
+      ELSE 0
+
+    END AS total_break_minutes,
+
+
+    -- Total offline duration
+
+    COALESCE(
+      a.offline_minutes,
+      0
+    ) AS offline_minutes,
+
+
+    -- Calculate net working minutes
+
+    CASE
+
+      WHEN a.logout_time IS NULL THEN
+
+        GREATEST(
+
+          0,
+
+          TIMESTAMPDIFF(
+            MINUTE,
+            a.login_time,
+            DATE_ADD(
+              UTC_TIMESTAMP(),
+              INTERVAL 330 MINUTE
+            )
+          )
+
+          - COALESCE(
+            a.total_break_minutes,
+            0
+          )
+
+          - COALESCE(
+            a.offline_minutes,
+            0
+          )
+
+          - COALESCE(
+
+            (
+              SELECT SUM(
+
+                GREATEST(
+                  0,
+                  TIMESTAMPDIFF(
+                    MINUTE,
+                    b.start_time,
+                    DATE_ADD(
+                      UTC_TIMESTAMP(),
+                      INTERVAL 330 MINUTE
+                    )
+                  )
+                )
+
+              )
+
+              FROM breaks b
+
+              WHERE b.attendance_id = a.id
+              AND b.end_time IS NULL
+            ),
+
+            0
+
+          )
+
+        )
+
+      ELSE
+
+        COALESCE(
+          a.worked_minutes,
+          0
+        )
+
+    END AS worked_minutes,
+
+    a.status
+
+  FROM attendance a
+
+  INNER JOIN employees e
+  ON a.employee_id = e.id
+
+`;
+
+
+// =============================================
 // 3. GET EMPLOYEE ATTENDANCE RECORDS
 // =============================================
 
@@ -350,147 +530,7 @@ export async function getEmployeeAttendance(
 
   const [records] =
     await pool.execute<AttendanceDataRow[]>(
-      `SELECT
-
-        a.id,
-        a.employee_id,
-        e.employee_code,
-        e.full_name,
-
-        DATE_FORMAT(
-          a.work_date,
-          '%Y-%m-%d'
-        ) AS work_date,
-
-        DATE_FORMAT(
-          a.login_time,
-          '%Y-%m-%d %H:%i:%s'
-        ) AS login_time,
-
-        DATE_FORMAT(
-          a.logout_time,
-          '%Y-%m-%d %H:%i:%s'
-        ) AS logout_time,
-
-
-        -- Calculate completed and ongoing break minutes
-
-        COALESCE(
-          a.total_break_minutes,
-          0
-        )
-
-        +
-
-        CASE
-
-          WHEN a.logout_time IS NULL THEN
-
-            COALESCE(
-
-              (
-                SELECT SUM(
-
-                  GREATEST(
-                    0,
-                    TIMESTAMPDIFF(
-                      MINUTE,
-                      b.start_time,
-                      DATE_ADD(
-                        UTC_TIMESTAMP(),
-                        INTERVAL 330 MINUTE
-                      )
-                    )
-                  )
-
-                )
-
-                FROM breaks b
-
-                WHERE b.attendance_id = a.id
-                AND b.end_time IS NULL
-              ),
-
-              0
-
-            )
-
-          ELSE 0
-
-        END AS total_break_minutes,
-
-
-        -- Calculate net working minutes
-
-        CASE
-
-          WHEN a.logout_time IS NULL THEN
-
-            GREATEST(
-
-              0,
-
-              TIMESTAMPDIFF(
-                MINUTE,
-                a.login_time,
-                DATE_ADD(
-                  UTC_TIMESTAMP(),
-                  INTERVAL 330 MINUTE
-                )
-              )
-
-              - COALESCE(
-                a.total_break_minutes,
-                0
-              )
-
-              - COALESCE(
-
-                (
-                  SELECT SUM(
-
-                    GREATEST(
-                      0,
-                      TIMESTAMPDIFF(
-                        MINUTE,
-                        b.start_time,
-                        DATE_ADD(
-                          UTC_TIMESTAMP(),
-                          INTERVAL 330 MINUTE
-                        )
-                      )
-                    )
-
-                  )
-
-                  FROM breaks b
-
-                  WHERE b.attendance_id = a.id
-                  AND b.end_time IS NULL
-                ),
-
-                0
-
-              )
-
-            )
-
-          ELSE
-
-            COALESCE(
-              a.worked_minutes,
-              0
-            )
-
-        END AS worked_minutes,
-
-        a.status
-
-
-       FROM attendance a
-
-       INNER JOIN employees e
-       ON a.employee_id = e.id
+      `${attendanceSelect}
 
        WHERE e.user_id = ?
        AND e.status = 'Active'
@@ -515,9 +555,6 @@ export async function getEmployeeAttendanceInfo(
   userId: number
 ): Promise<EmployeeAttendanceInfo> {
 
-
-  // Retrieve employee information
-
   const [employees] =
     await pool.execute<EmployeeDetailsRow[]>(
       `SELECT
@@ -533,17 +570,14 @@ export async function getEmployeeAttendanceInfo(
     );
 
   if (employees.length === 0) {
-
     throw new Error("Employee not found");
-
   }
 
 
   // Retrieve employee attendance history
 
-  const records = await getEmployeeAttendance(
-    userId
-  );
+  const records =
+    await getEmployeeAttendance(userId);
 
 
   // Get current Sri Lanka date
@@ -555,7 +589,7 @@ export async function getEmployeeAttendanceInfo(
     .slice(0, 10);
 
 
-  // Find current attendance session
+  // Identify current attendance record
 
   const currentAttendance =
 
@@ -573,8 +607,6 @@ export async function getEmployeeAttendanceInfo(
 
     null;
 
-
-  // Return employee dashboard information
 
   return {
 
@@ -605,148 +637,7 @@ export async function getAdminAttendance(
 
   const [records] =
     await pool.execute<AttendanceDataRow[]>(
-      `SELECT
-
-        a.id,
-        a.employee_id,
-        e.employee_code,
-        e.full_name,
-
-        DATE_FORMAT(
-          a.work_date,
-          '%Y-%m-%d'
-        ) AS work_date,
-
-        DATE_FORMAT(
-          a.login_time,
-          '%Y-%m-%d %H:%i:%s'
-        ) AS login_time,
-
-        DATE_FORMAT(
-          a.logout_time,
-          '%Y-%m-%d %H:%i:%s'
-        ) AS logout_time,
-
-
-        -- Calculate completed and ongoing break minutes
-
-        COALESCE(
-          a.total_break_minutes,
-          0
-        )
-
-        +
-
-        CASE
-
-          WHEN a.logout_time IS NULL THEN
-
-            COALESCE(
-
-              (
-                SELECT SUM(
-
-                  GREATEST(
-                    0,
-                    TIMESTAMPDIFF(
-                      MINUTE,
-                      b.start_time,
-                      DATE_ADD(
-                        UTC_TIMESTAMP(),
-                        INTERVAL 330 MINUTE
-                      )
-                    )
-                  )
-
-                )
-
-                FROM breaks b
-
-                WHERE b.attendance_id = a.id
-                AND b.end_time IS NULL
-              ),
-
-              0
-
-            )
-
-          ELSE 0
-
-        END AS total_break_minutes,
-
-
-        -- Calculate net working minutes
-
-        CASE
-
-          WHEN a.logout_time IS NULL THEN
-
-            GREATEST(
-
-              0,
-
-              TIMESTAMPDIFF(
-                MINUTE,
-                a.login_time,
-                DATE_ADD(
-                  UTC_TIMESTAMP(),
-                  INTERVAL 330 MINUTE
-                )
-              )
-
-              - COALESCE(
-                a.total_break_minutes,
-                0
-              )
-
-              - COALESCE(
-
-                (
-                  SELECT SUM(
-
-                    GREATEST(
-                      0,
-                      TIMESTAMPDIFF(
-                        MINUTE,
-                        b.start_time,
-                        DATE_ADD(
-                          UTC_TIMESTAMP(),
-                          INTERVAL 330 MINUTE
-                        )
-                      )
-                    )
-
-                  )
-
-                  FROM breaks b
-
-                  WHERE b.attendance_id = a.id
-                  AND b.end_time IS NULL
-                ),
-
-                0
-
-              )
-
-            )
-
-          ELSE
-
-            COALESCE(
-              a.worked_minutes,
-              0
-            )
-
-        END AS worked_minutes,
-
-        a.status
-
-
-       FROM attendance a
-
-       INNER JOIN employees e
-       ON a.employee_id = e.id
-
+      `${attendanceSelect}
 
        WHERE
 
@@ -772,7 +663,6 @@ export async function getAdminAttendance(
              '%Y-%m-%d'
            ) = ?
          )
-
 
        ORDER BY
 
@@ -802,7 +692,6 @@ export async function getAdminAttendanceStats() {
   const [rows] =
     await pool.execute<AdminAttendanceStatsRow[]>(
       `SELECT
-
 
         -- Count active employees
 
@@ -835,7 +724,7 @@ export async function getAdminAttendanceStats() {
         ) AS attended_today,
 
 
-        -- Count currently working employees
+        -- Count employees currently working
         -- Exclude employees currently on break
 
         (
@@ -865,7 +754,7 @@ export async function getAdminAttendanceStats() {
         ) AS currently_working,
 
 
-        -- Count employees who arrived late today
+        -- Count employees who arrived late
 
         (
           SELECT COUNT(
@@ -886,11 +775,7 @@ export async function getAdminAttendanceStats() {
         ) AS late_today`
     );
 
-
   const stats = rows[0];
-
-
-  // Return HR dashboard statistics
 
   return {
 
