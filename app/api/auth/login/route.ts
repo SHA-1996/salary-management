@@ -1,74 +1,93 @@
 import { NextResponse } from "next/server";
 import bcrypt from "bcryptjs";
-import { RowDataPacket } from "mysql2";
+import type { RowDataPacket } from "mysql2";
+
 import pool from "../../../../lib/mysql";
 import { createSession } from "../../../../lib/session";
+import { recordLogin } from "../../../../lib/attendance";
 
-interface User extends RowDataPacket {
+interface UserRow extends RowDataPacket {
   id: number;
   email: string;
   password: string;
-  role: "employee" | "admin";
-  status: "Active" | "Inactive" | null;
+  role: "admin" | "employee";
+  status: string | null;
 }
 
 export async function POST(request: Request) {
+
   try {
+
     const { email, password } = await request.json();
 
-    // Validate email and password
+    // Validate login information
 
     if (
       typeof email !== "string" ||
       typeof password !== "string" ||
       !email.trim() ||
       !password ||
-      email.trim().length > 100 ||
+      email.length > 100 ||
       Buffer.byteLength(password, "utf8") > 72
     ) {
+
       return NextResponse.json(
-        { message: "Enter a valid email and password" },
+        {
+          success: false,
+          message: "Please enter a valid email and password",
+        },
         { status: 400 }
       );
+
     }
 
-    // Retrieve user and employee status
+    // Find the user
 
-    const [users] = await pool.execute<User[]>(
+    const [users] = await pool.execute<UserRow[]>(
       `SELECT
         u.id,
         u.email,
         u.password,
         u.role,
         e.status
-      FROM users u
-      LEFT JOIN employees e
-        ON u.id = e.user_id
-      WHERE u.email = ?`,
+       FROM users u
+       LEFT JOIN employees e
+       ON u.id = e.user_id
+       WHERE u.email = ?`,
       [email.trim().toLowerCase()]
     );
 
     if (users.length === 0) {
+
       return NextResponse.json(
-        { message: "Invalid email or password" },
+        {
+          success: false,
+          message: "Invalid email or password",
+        },
         { status: 401 }
       );
+
     }
 
     const user = users[0];
 
     // Verify password
 
-    const passwordMatches = await bcrypt.compare(
+    const passwordMatch = await bcrypt.compare(
       password,
       user.password
     );
 
-    if (!passwordMatches) {
+    if (!passwordMatch) {
+
       return NextResponse.json(
-        { message: "Invalid email or password" },
+        {
+          success: false,
+          message: "Invalid email or password",
+        },
         { status: 401 }
       );
+
     }
 
     // Prevent inactive employee login
@@ -77,16 +96,27 @@ export async function POST(request: Request) {
       user.role === "employee" &&
       user.status !== "Active"
     ) {
+
       return NextResponse.json(
         {
+          success: false,
           message:
             "Your employee account is inactive. Please contact HR.",
         },
         { status: 403 }
       );
+
     }
 
-    // Create login session
+    // Automatically record employee attendance
+
+    if (user.role === "employee") {
+
+      await recordLogin(user.id);
+
+    }
+
+    // Create authentication session
 
     await createSession({
       userId: user.id,
@@ -101,11 +131,16 @@ export async function POST(request: Request) {
     });
 
   } catch (error) {
+
     console.error("Login error:", error);
 
     return NextResponse.json(
-      { message: "Something went wrong" },
+      {
+        success: false,
+        message: "Unable to login. Please try again.",
+      },
       { status: 500 }
     );
+
   }
 }
