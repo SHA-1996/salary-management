@@ -1,3 +1,4 @@
+
 import { Suspense } from "react";
 import Link from "next/link";
 
@@ -5,7 +6,8 @@ import {
   Clock,
   Timer,
   Coffee,
-  ShieldCheck,
+  Activity,
+  CheckCircle,
 } from "lucide-react";
 
 import { requireRole } from "../../../lib/auth";
@@ -13,6 +15,10 @@ import { requireRole } from "../../../lib/auth";
 import {
   getEmployeeAttendanceInfo,
 } from "../../../lib/attendance";
+
+import {
+  getEmployeeBreakInfo,
+} from "../../../lib/breaks";
 
 import {
   formatTime,
@@ -25,20 +31,60 @@ import DashboardCard from "../../../components/DashboardCard";
 import AttendanceTable from "../../../components/AttendanceTable";
 
 
+// =============================================
+// EMPLOYEE DASHBOARD CONTENT
+// =============================================
+
 async function EmployeeDashboardContent() {
+
+  // Verify employee authentication
 
   const user = await requireRole("employee");
 
-  const info = await getEmployeeAttendanceInfo(user.id);
+
+  // Retrieve attendance information
+
+  const info = await getEmployeeAttendanceInfo(
+    user.id
+  );
+
+
+  // Retrieve break information
+
+  const breakInfo = await getEmployeeBreakInfo(
+    user.id
+  );
+
+
+  // Identify current attendance
 
   const attendance = info.currentAttendance;
 
-  const sessionStatus = !attendance
-    ? "Not Started"
-    : attendance.logout_time
-      ? "Completed"
-      : "Working";
 
+  // Identify active break
+
+  const isOnBreak =
+    breakInfo.activeBreak !== null;
+
+
+  // Identify employee session status
+
+  const sessionStatus = !attendance
+
+    ? "Not Started"
+
+    : attendance.logout_time
+
+      ? "Completed"
+
+      : isOnBreak
+
+        ? "On Break"
+
+        : "Working";
+
+
+  // Display employee dashboard
 
   return (
 
@@ -48,232 +94,351 @@ async function EmployeeDashboardContent() {
       role="employee"
     >
 
-      {/* Welcome Section */}
-
-      <div className="mb-6">
-
-        <h2 className="text-2xl font-bold text-blue-950">
-          Welcome, {info.full_name}
-        </h2>
-
-        <p className="text-gray-500 mt-1">
-          Employee ID: {info.employee_code}
-        </p>
-
-        <p className="text-gray-500 mt-1">
-          Manage your attendance and daily work information.
-        </p>
-
-      </div>
+      <div className="space-y-6">
 
 
-      {/* Dashboard Cards */}
+        {/* Welcome section */}
 
-      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-5">
+        <div>
 
-        <DashboardCard
-          title="Session Login Time"
-          value={formatTime(attendance?.login_time ?? null)}
-          icon={Clock}
-          color="blue"
-        />
+          <h1 className="text-2xl font-bold text-gray-800">
 
-        <DashboardCard
-          title="Working Hours"
-          value={formatDuration(
-            attendance?.worked_minutes ?? 0
-          )}
-          icon={Timer}
-          color="green"
-        />
+            Welcome, {info.full_name}
 
-        <DashboardCard
-          title="Break Duration"
-          value={formatDuration(
-            attendance?.total_break_minutes ?? 0
-          )}
-          icon={Coffee}
-          color="orange"
-        />
+          </h1>
 
-        <DashboardCard
-          title="Session Status"
-          value={sessionStatus}
-          icon={ShieldCheck}
-          color="purple"
-        />
+          <p className="mt-1 text-sm text-gray-500">
 
-      </div>
+            Employee ID: {info.employee_code}
 
-
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 mt-6">
-
-
-        {/* Working Schedule */}
-
-        <section className="bg-white rounded-xl border border-gray-200 p-6">
-
-          <h3 className="text-lg font-bold text-blue-950 mb-5">
-            Working Schedule
-          </h3>
-
-          <div className="flex justify-between py-3 border-b border-gray-200">
-
-            <span className="text-gray-500">
-              Starting Time
-            </span>
-
-            <span className="font-semibold">
-              08:00 AM
-            </span>
-
-          </div>
-
-          <div className="flex justify-between py-3 border-b border-gray-200">
-
-            <span className="text-gray-500">
-              Ending Time
-            </span>
-
-            <span className="font-semibold">
-              05:00 PM
-            </span>
-
-          </div>
-
-          <div className="flex justify-between py-3 border-b border-gray-200">
-
-            <span className="text-gray-500">
-              Work Date
-            </span>
-
-            <span className="font-semibold">
-              {attendance
-                ? formatDate(attendance.work_date)
-                : "—"}
-            </span>
-
-          </div>
-
-          <div className="flex justify-between py-3 border-b border-gray-200">
-
-            <span className="text-gray-500">
-              Recorded Logout Time
-            </span>
-
-            <span className="font-semibold">
-              {formatTime(
-                attendance?.logout_time ?? null
-              )}
-            </span>
-
-          </div>
-
-          <div className="flex justify-between py-3">
-
-            <span className="text-gray-500">
-              Attendance Status
-            </span>
-
-            <span
-              className={`font-semibold ${
-                attendance?.status === "On Time"
-                  ? "text-green-600"
-                  : attendance?.status === "Late"
-                    ? "text-orange-600"
-                    : "text-gray-500"
-              }`}
-            >
-              {attendance?.status ?? "Not Recorded"}
-            </span>
-
-          </div>
-
-          <p className="mt-5 bg-blue-50 text-blue-700 p-3 rounded-lg text-sm">
-            Your attendance is automatically recorded
-            when you log in and log out.
-            Refresh this page to update working hours.
           </p>
 
-        </section>
+        </div>
 
 
-        {/* Quick Actions */}
+        {/* Attendance summary cards */}
 
-        <section className="bg-white rounded-xl border border-gray-200 p-6">
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
 
-          <h3 className="text-lg font-bold text-blue-950 mb-5">
-            Quick Actions
-          </h3>
+          <DashboardCard
+            title="Session Login Time"
+            value={formatTime(
+              attendance?.login_time ?? null
+            )}
+            icon={Clock}
+            color="blue"
+          />
 
-          <div className="space-y-3">
+          <DashboardCard
+            title="Working Hours"
+            value={formatDuration(
+              attendance?.worked_minutes ?? 0
+            )}
+            icon={Timer}
+            color="green"
+          />
 
-            <Link
-              href="/employee/attendance"
-              className="block text-center bg-blue-50 hover:bg-blue-100 text-blue-900 p-3 rounded-lg"
-            >
-              View Attendance
-            </Link>
+          <DashboardCard
+            title="Break Duration"
+            value={formatDuration(
+              attendance?.total_break_minutes ?? 0
+            )}
+            icon={Coffee}
+            color="orange"
+          />
 
-            <Link
-              href="/employee/breaks"
-              className="block text-center bg-blue-50 hover:bg-blue-100 text-blue-900 p-3 rounded-lg"
-            >
-              Manage Break Time
-            </Link>
+          <DashboardCard
+            title="Session Status"
+            value={sessionStatus}
+            icon={Activity}
+            color={
+              sessionStatus === "On Break"
+                ? "orange"
+                : sessionStatus === "Working"
+                  ? "green"
+                  : "blue"
+            }
+          />
 
-            <Link
-              href="/employee/leaves"
-              className="block text-center bg-blue-50 hover:bg-blue-100 text-blue-900 p-3 rounded-lg"
-            >
-              Apply for Leave
-            </Link>
+        </div>
+
+
+        {/* Break summary */}
+
+        <div className="rounded-xl border border-gray-200 bg-white p-5 shadow-sm">
+
+          <h2 className="text-lg font-semibold text-gray-800">
+
+            Break Summary
+
+          </h2>
+
+          <div className="mt-4 grid grid-cols-1 gap-4 md:grid-cols-2">
+
+            <div className="rounded-lg bg-gray-50 p-4">
+
+              <div className="flex items-center gap-2 text-gray-600">
+
+                <CheckCircle
+                  size={20}
+                  className="text-green-600"
+                />
+
+                Completed Breaks — Active Session
+
+              </div>
+
+              <p className="mt-2 text-2xl font-bold text-gray-800">
+
+                {breakInfo.completedBreaks}
+
+              </p>
+
+            </div>
+
+
+            <div className="rounded-lg bg-gray-50 p-4">
+
+              <div className="flex items-center gap-2 text-gray-600">
+
+                <Coffee
+                  size={20}
+                  className="text-orange-600"
+                />
+
+                Current Break Duration
+
+              </div>
+
+              <p className="mt-2 text-2xl font-bold text-gray-800">
+
+                {formatDuration(
+                  breakInfo.activeBreak
+                    ?.duration_minutes ?? 0
+                )}
+
+              </p>
+
+            </div>
 
           </div>
 
-        </section>
 
-      </div>
+          {/* Current break status */}
 
+          <div
+            className={`mt-4 rounded-lg p-4 text-sm ${
+              isOnBreak
+                ? "bg-orange-50 text-orange-700"
+                : "bg-blue-50 text-blue-700"
+            }`}
+          >
 
-      {/* Recent Attendance History */}
+            {isOnBreak
 
-      <section className="bg-white rounded-xl border border-gray-200 p-6 mt-6">
+              ? "You are currently on break. Remember to end your break when you return."
 
-        <div className="flex flex-wrap items-center justify-between gap-3 mb-5">
+              : attendance && !attendance.logout_time
 
-          <h3 className="text-lg font-bold text-blue-950">
-            Recent Attendance History
-          </h3>
+                ? "You are currently working."
+
+                : "There is no active working session."
+
+            }
+
+          </div>
+
 
           <Link
-            href="/employee/attendance"
-            className="text-sm font-semibold text-blue-600 hover:underline"
+            href="/employee/breaks"
+            className="mt-4 inline-block rounded-lg bg-blue-600 px-5 py-3 text-sm font-semibold text-white hover:bg-blue-700"
           >
-            View All Records
+
+            Manage Break Time
+
           </Link>
 
         </div>
 
-        <AttendanceTable
-          records={info.recentAttendance}
-        />
 
-      </section>
+        {/* Daily work schedule */}
+
+        <div className="rounded-xl border border-gray-200 bg-white p-5 shadow-sm">
+
+          <h2 className="text-lg font-semibold text-gray-800">
+
+            Daily Work Schedule
+
+          </h2>
+
+          <div className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2">
+
+            <div className="rounded-lg bg-gray-50 p-4">
+
+              <p className="text-sm text-gray-500">
+                Scheduled Start Time
+              </p>
+
+              <p className="mt-1 font-semibold text-gray-800">
+                08:00 AM
+              </p>
+
+            </div>
+
+            <div className="rounded-lg bg-gray-50 p-4">
+
+              <p className="text-sm text-gray-500">
+                Scheduled End Time
+              </p>
+
+              <p className="mt-1 font-semibold text-gray-800">
+                05:00 PM
+              </p>
+
+            </div>
+
+            <div className="rounded-lg bg-gray-50 p-4">
+
+              <p className="text-sm text-gray-500">
+                Work Date
+              </p>
+
+              <p className="mt-1 font-semibold text-gray-800">
+
+                {attendance
+                  ? formatDate(attendance.work_date)
+                  : "—"}
+
+              </p>
+
+            </div>
+
+            <div className="rounded-lg bg-gray-50 p-4">
+
+              <p className="text-sm text-gray-500">
+                Recorded Logout Time
+              </p>
+
+              <p className="mt-1 font-semibold text-gray-800">
+
+                {formatTime(
+                  attendance?.logout_time ?? null
+                )}
+
+              </p>
+
+            </div>
+
+          </div>
+
+        </div>
+
+
+        {/* Quick actions */}
+
+        <div className="rounded-xl border border-gray-200 bg-white p-5 shadow-sm">
+
+          <h2 className="text-lg font-semibold text-gray-800">
+
+            Quick Actions
+
+          </h2>
+
+          <div className="mt-4 flex flex-wrap gap-3">
+
+            <Link
+              href="/employee/attendance"
+              className="rounded-lg bg-blue-600 px-5 py-3 text-sm font-semibold text-white hover:bg-blue-700"
+            >
+              My Attendance
+            </Link>
+
+            <Link
+              href="/employee/breaks"
+              className="rounded-lg bg-orange-500 px-5 py-3 text-sm font-semibold text-white hover:bg-orange-600"
+            >
+              Break Time
+            </Link>
+
+            <Link
+              href="/employee/leaves"
+              className="rounded-lg bg-green-600 px-5 py-3 text-sm font-semibold text-white hover:bg-green-700"
+            >
+              My Leaves
+            </Link>
+
+          </div>
+
+        </div>
+
+
+        {/* Recent attendance */}
+
+        <div className="space-y-3">
+
+          <div className="flex items-center justify-between">
+
+            <h2 className="text-lg font-semibold text-gray-800">
+
+              Recent Attendance
+
+            </h2>
+
+            <Link
+              href="/employee/attendance"
+              className="text-sm font-semibold text-blue-600 hover:underline"
+            >
+
+              View All Records
+
+            </Link>
+
+          </div>
+
+          <AttendanceTable
+            records={info.recentAttendance}
+          />
+
+        </div>
+
+
+        {/* Information */}
+
+        <div className="rounded-lg border border-blue-200 bg-blue-50 p-4 text-sm text-blue-700">
+
+          Refresh this page to view updated working
+          hours, break durations and session status.
+
+        </div>
+
+      </div>
 
     </DashboardLayout>
 
   );
+
 }
 
 
-export default function EmployeeDashboard() {
+// =============================================
+// MAIN PAGE COMPONENT
+// =============================================
+
+export default function EmployeeDashboardPage() {
 
   return (
 
     <Suspense
       fallback={
-        <p className="p-8">Loading dashboard...</p>
+        <div className="flex min-h-screen items-center justify-center bg-gray-100">
+
+          <p className="text-lg font-medium text-gray-600">
+
+            Loading employee dashboard...
+
+          </p>
+
+        </div>
       }
     >
 
@@ -282,4 +447,5 @@ export default function EmployeeDashboard() {
     </Suspense>
 
   );
+
 }

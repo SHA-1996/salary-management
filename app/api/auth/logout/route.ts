@@ -15,9 +15,28 @@ export async function POST() {
 
     const session = await getSession();
 
-    // Record logout time only for employees
+    // Check whether the session is valid
 
-    if (session && session.role === "employee") {
+    if (!session) {
+
+      return NextResponse.json(
+        {
+          success: false,
+          message: "No valid login session found.",
+        },
+        { status: 401 }
+      );
+
+    }
+
+    // Display information for testing
+
+    console.log("Logout User ID:", session.userId);
+    console.log("Logout User Role:", session.role);
+
+    // Record attendance logout only for employees
+
+    if (session.role === "employee") {
 
       await recordLogout(session.userId);
 
@@ -45,4 +64,5 @@ export async function POST() {
     );
 
   }
+
 }
