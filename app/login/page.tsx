@@ -1,255 +1,145 @@
-
 "use client";
 
 import { useState } from "react";
-
-import {
-  Mail,
-  Lock,
-  Eye,
-  EyeOff,
-  LogIn,
-  ShieldCheck,
-  LockKeyhole,
-} from "lucide-react";
-
-import Header from "../../components/Header";
-import Footer from "../../components/Footer";
+import { useRouter } from "next/navigation";
 
 export default function LoginPage() {
-
-  // Form states
+  const router = useRouter();
 
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-
   const [showPassword, setShowPassword] = useState(false);
-
   const [error, setError] = useState("");
-  const [success, setSuccess] = useState("");
+  const [loading, setLoading] = useState(false);
 
-  // Login form submission
-
-  function handleLogin(event: React.FormEvent<HTMLFormElement>) {
-
+  async function handleLogin(
+    event: React.FormEvent<HTMLFormElement>
+  ) {
     event.preventDefault();
 
     setError("");
-    setSuccess("");
 
-    // Check empty fields
-
-    if (email.trim() === "" || password === "") {
-      setError("Please enter your email and password.");
+    if (!email.trim() || !password) {
+      setError("Please enter your email and password");
       return;
     }
 
-    // Validate email address
+    setLoading(true);
 
-    const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+    try {
+      const response = await fetch("/api/auth/login", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          email,
+          password,
+        }),
+      });
 
-    if (!emailPattern.test(email.trim())) {
-      setError("Please enter a valid email address.");
-      return;
+      const data = await response.json();
+
+      if (!response.ok) {
+        setError(data.message || "Login failed");
+        return;
+      }
+
+      if (data.role === "admin") {
+        router.replace("/admin/dashboard");
+      } else if (data.role === "employee") {
+        router.replace("/employee/dashboard");
+      } else {
+        setError("Invalid user role");
+      }
+    } catch {
+      setError("Unable to connect to the server");
+    } finally {
+      setLoading(false);
     }
-
-    // Validate password length
-
-    if (password.length < 6) {
-      setError("Password must contain at least 6 characters.");
-      return;
-    }
-
-    // Temporary success message
-
-    setSuccess(
-      "Form validation successful. Database authentication will be connected later."
-    );
-
   }
 
   return (
+    <main className="min-h-screen bg-slate-100 flex items-center justify-center p-6">
 
-    <div className="min-h-screen flex flex-col">
+      <div className="bg-white w-full max-w-md p-8 rounded-xl shadow-lg">
 
-      <Header />
+        <h1 className="text-2xl font-bold text-blue-900 text-center">
+          Staff Salary Management System
+        </h1>
 
-      <main className="flex-1 flex items-center justify-center bg-slate-100 px-4 py-12">
+        <p className="text-gray-500 text-center mt-2 mb-6">
+          Sign in to your account
+        </p>
 
-        <div className="bg-white w-full max-w-md rounded-2xl shadow-lg border border-slate-200 p-8">
+        <form onSubmit={handleLogin} className="space-y-5">
 
-          {/* Login Heading */}
+          <div>
+            <label className="block text-gray-700 font-medium mb-2">
+              Email Address
+            </label>
 
-          <div className="text-center mb-8">
-
-            <div className="w-16 h-16 bg-blue-100 text-blue-600 rounded-xl flex items-center justify-center mx-auto mb-4">
-
-              <LockKeyhole size={32} />
-
-            </div>
-
-            <h1 className="text-3xl font-bold text-slate-900">
-              Welcome Back
-            </h1>
-
-            <p className="text-slate-500 mt-2">
-              Sign in to your account
-            </p>
-
+            <input
+              type="email"
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              placeholder="Enter your email"
+              className="w-full border border-gray-300 rounded-lg p-3 text-gray-900"
+              required
+            />
           </div>
 
-          {/* Error Message */}
+          <div>
+            <label className="block text-gray-700 font-medium mb-2">
+              Password
+            </label>
+
+            <input
+              type={showPassword ? "text" : "password"}
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              placeholder="Enter your password"
+              className="w-full border border-gray-300 rounded-lg p-3 text-gray-900"
+              required
+            />
+
+            <label className="flex items-center gap-2 mt-3 text-sm text-gray-600">
+
+              <input
+                type="checkbox"
+                checked={showPassword}
+                onChange={(e) =>
+                  setShowPassword(e.target.checked)
+                }
+              />
+
+              Show Password
+
+            </label>
+          </div>
 
           {error && (
-
-            <div
-              role="alert"
-              className="bg-red-50 border border-red-200 text-red-700 p-3 rounded-lg mb-4 text-sm"
-            >
+            <p className="bg-red-100 text-red-700 p-3 rounded-lg">
               {error}
-            </div>
-
+            </p>
           )}
 
-          {/* Success Message */}
+          <button
+            type="submit"
+            disabled={loading}
+            className="w-full bg-blue-900 hover:bg-blue-800 text-white font-semibold py-3 rounded-lg disabled:opacity-50"
+          >
+            {loading ? "Signing in..." : "Login"}
+          </button>
 
-          {success && (
+        </form>
 
-            <div
-              role="status"
-              className="bg-green-50 border border-green-200 text-green-700 p-3 rounded-lg mb-4 text-sm"
-            >
-              {success}
-            </div>
+        <p className="text-center text-sm text-gray-500 mt-6">
+          Authorized Employees and HR Administrators Only
+        </p>
 
-          )}
+      </div>
 
-          {/* Login Form */}
-
-          <form onSubmit={handleLogin} noValidate className="space-y-5">
-
-            {/* Email Field */}
-
-            <div>
-
-              <label
-                htmlFor="email"
-                className="block text-sm font-medium text-slate-700 mb-2"
-              >
-                Email Address
-              </label>
-
-              <div className="relative">
-
-                <Mail
-                  size={20}
-                  className="absolute left-3 top-3.5 text-slate-400"
-                />
-
-                <input
-                  id="email"
-                  name="email"
-                  type="email"
-                  autoComplete="username"
-                  required
-                  value={email}
-                  onChange={(event) => setEmail(event.target.value)}
-                  placeholder="Enter your email"
-                  className="w-full border border-slate-300 rounded-lg pl-11 pr-4 py-3 outline-none focus:ring-2 focus:ring-blue-500"
-                />
-
-              </div>
-
-            </div>
-
-            {/* Password Field */}
-
-            <div>
-
-              <label
-                htmlFor="password"
-                className="block text-sm font-medium text-slate-700 mb-2"
-              >
-                Password
-              </label>
-
-              <div className="relative">
-
-                <Lock
-                  size={20}
-                  className="absolute left-3 top-3.5 text-slate-400"
-                />
-
-                <input
-                  id="password"
-                  name="password"
-                  type={showPassword ? "text" : "password"}
-                  autoComplete="current-password"
-                  required
-                  value={password}
-                  onChange={(event) => setPassword(event.target.value)}
-                  placeholder="Enter your password"
-                  className="w-full border border-slate-300 rounded-lg pl-11 pr-12 py-3 outline-none focus:ring-2 focus:ring-blue-500"
-                />
-
-                {/* Show or Hide Password */}
-
-                <button
-                  type="button"
-                  aria-label={showPassword ? "Hide password" : "Show password"}
-                  onClick={() => setShowPassword(!showPassword)}
-                  className="absolute right-3 top-3.5 text-slate-500 hover:text-slate-900"
-                >
-
-                  {showPassword ? (
-                    <EyeOff size={20} />
-                  ) : (
-                    <Eye size={20} />
-                  )}
-
-                </button>
-
-              </div>
-
-            </div>
-
-            {/* Sign In Button */}
-
-            <button
-              type="submit"
-              className="w-full bg-blue-600 hover:bg-blue-700 text-white font-semibold py-3 rounded-lg flex items-center justify-center gap-2 transition"
-            >
-
-              <LogIn size={20} />
-
-              Sign In
-
-            </button>
-
-          </form>
-
-          {/* Login Card Footer */}
-
-          <div className="border-t border-slate-200 mt-6 pt-5">
-
-            <div className="flex items-center justify-center gap-2 text-slate-500 text-sm">
-
-              <ShieldCheck size={18} />
-
-              Employee & HR Administration Portal
-
-            </div>
-
-          </div>
-
-        </div>
-
-      </main>
-
-      <Footer />
-
-    </div>
-
+    </main>
   );
-
 }
