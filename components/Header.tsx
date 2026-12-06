@@ -30,7 +30,7 @@ export default function Header() {
           href="/login"
           className="bg-blue-600 hover:bg-blue-700 px-4 py-2 rounded-lg flex items-center gap-2 transition"
         >
-          <LogIn size={18} />
+          <LogIn size={20} />
           Login
         </Link>
 

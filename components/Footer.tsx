@@ -6,7 +6,7 @@ export default function Footer() {
       <div className="max-w-7xl mx-auto px-6 text-center">
 
         <p className="text-sm">
-  &copy; 2026 Staff Salary Management System.
+  &copy; 2026 Staff Salary Management System by SHA all rights reserved.
 </p>
 
       </div>
